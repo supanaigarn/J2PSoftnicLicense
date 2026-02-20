@@ -1,0 +1,41 @@
+name: Cron Ping (HTTP)
+
+on:
+  schedule:
+    # ทุก 5 นาที (GitHub อาจหน่วงได้เล็กน้อย)
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Call cron URL (GET)
+        env:
+          CRON_URL: ${{ secrets.CRON_URL }}
+        run: |
+          if [ -z "$CRON_URL" ]; then
+            echo "CRON_URL secret is missing"
+            exit 1
+          fi
+
+          echo "Calling: $CRON_URL"
+          # ใช้ GET ชัวร์ + ใส่ User-Agent กันโดนบล็อกง่ายๆ + follow redirect
+          http_code=$(curl -sS -L \
+            -A "Mozilla/5.0 (GitHubActionsCron/1.0)" \
+            -o response.txt \
+            -w "%{http_code}" \
+            "$CRON_URL")
+
+          echo "HTTP_CODE=$http_code"
+          echo "---- response (first 300 chars) ----"
+          head -c 300 response.txt || true
+          echo
+
+          # ถ้าไม่ใช่ 2xx ให้ fail เพื่อให้เห็นใน Actions log
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "Request failed with HTTP $http_code"
+            exit 1
+          fi
